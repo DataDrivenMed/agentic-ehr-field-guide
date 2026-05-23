@@ -1,0 +1,1595 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Under the Hood of the Agentic EHR — A Clinician's Field Guide to Epic's Agent Factory, Art, Penny, and Emmie</title>
+<meta name="description" content="A clinician-facing field guide to the agentic EHR: what Art, Penny, and Emmie do, where they fail, how to evaluate them, and what medical educators need to know.">
+<meta name="author" content="Ram Paragi, MD — DataDrivenMed">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#11161a;
+  --ink-2:#2a3138;
+  --paper:#f6f3ec;
+  --paper-2:#efeadf;
+  --rule:#1d2429;
+  --accent:#9a2a2a;          /* oxblood — used sparingly for emphasis */
+  --accent-2:#1e3a5f;        /* deep slate-blue for links */
+  --tag-known:#1b5e34;
+  --tag-vendor:#7a5a00;
+  --tag-validated:#1e3a5f;
+  --tag-unknown:#6b1d1d;
+  --tag-bg:#ffffff;
+  --mute:#5a6470;
+  --good:#22633b;
+  --warn:#7a5a00;
+  --bad:#7a1a1a;
+  --shadow:0 1px 0 rgba(0,0,0,.04), 0 0 0 1px rgba(20,25,30,.08);
+}
+
+*{box-sizing:border-box}
+html{scroll-behavior:smooth; scroll-padding-top:64px}
+body{
+  margin:0;
+  background:var(--paper);
+  color:var(--ink);
+  font-family:"Fraunces", Georgia, "Times New Roman", serif;
+  font-optical-sizing:auto;
+  font-variation-settings:"opsz" 14;
+  line-height:1.55;
+  font-size:18px;
+  -webkit-font-smoothing:antialiased;
+}
+
+/* ---------------- top bar ---------------- */
+.topbar{
+  position:sticky; top:0; z-index:50;
+  background:rgba(246,243,236,.92);
+  backdrop-filter:saturate(140%) blur(8px);
+  -webkit-backdrop-filter:saturate(140%) blur(8px);
+  border-bottom:1px solid var(--rule);
+}
+.topbar-inner{
+  max-width:1180px; margin:0 auto;
+  padding:10px 22px;
+  display:flex; align-items:center; gap:18px;
+  font-family:"IBM Plex Sans", system-ui, sans-serif;
+  font-size:13px;
+}
+.brand{
+  font-weight:700; letter-spacing:.04em; text-transform:uppercase;
+  font-size:12px;
+}
+.brand .dot{color:var(--accent)}
+.topnav{display:flex; flex-wrap:wrap; gap:14px; margin-left:auto}
+.topnav a{
+  color:var(--ink-2); text-decoration:none;
+  border-bottom:1px solid transparent;
+  padding-bottom:2px;
+}
+.topnav a:hover{border-bottom-color:var(--ink-2)}
+@media (max-width:760px){ .topnav{display:none} }
+
+/* ---------------- layout ---------------- */
+.wrap{max-width:1180px; margin:0 auto; padding:0 22px}
+
+/* ---------------- hero ---------------- */
+.hero{
+  padding:80px 22px 56px;
+  max-width:1180px; margin:0 auto;
+  border-bottom:1px solid var(--rule);
+}
+.eyebrow{
+  font-family:"IBM Plex Sans", system-ui, sans-serif;
+  font-size:12px; letter-spacing:.18em; text-transform:uppercase;
+  color:var(--accent);
+  margin:0 0 18px;
+}
+h1{
+  font-family:"Fraunces", serif;
+  font-variation-settings:"opsz" 96, "wght" 600;
+  font-size:clamp(38px, 6.4vw, 72px);
+  line-height:1.02;
+  margin:0 0 22px;
+  letter-spacing:-.015em;
+}
+h1 em{
+  font-style:italic;
+  font-variation-settings:"opsz" 96, "wght" 500;
+  color:var(--accent);
+}
+.deck{
+  font-family:"IBM Plex Sans", system-ui, sans-serif;
+  font-size:19px; line-height:1.5;
+  max-width:760px; color:var(--ink-2);
+  margin:0 0 28px;
+}
+.byline{
+  font-family:"IBM Plex Sans", system-ui, sans-serif;
+  font-size:13px; color:var(--mute);
+  display:flex; gap:18px; flex-wrap:wrap;
+  border-top:1px solid var(--rule);
+  padding-top:18px;
+}
+.byline strong{color:var(--ink); font-weight:600}
+
+/* ---------------- typography ---------------- */
+h2{
+  font-family:"Fraunces", serif;
+  font-variation-settings:"opsz" 48, "wght" 600;
+  font-size:clamp(28px,3.6vw,40px); line-height:1.1;
+  margin:60px 0 18px;
+  letter-spacing:-.01em;
+  padding-bottom:8px;
+  border-bottom:2px solid var(--ink);
+}
+h3{
+  font-family:"Fraunces", serif;
+  font-variation-settings:"opsz" 32, "wght" 600;
+  font-size:23px; line-height:1.25;
+  margin:34px 0 10px;
+  letter-spacing:-.005em;
+}
+h4{
+  font-family:"IBM Plex Sans", sans-serif;
+  font-size:14px; letter-spacing:.08em; text-transform:uppercase;
+  color:var(--ink-2);
+  margin:24px 0 8px;
+}
+p{margin:0 0 16px}
+p, li{font-size:18px}
+li{margin-bottom:8px}
+ul, ol{padding-left:20px}
+a{color:var(--accent-2)}
+a:hover{color:var(--accent)}
+strong{font-weight:600}
+.lede::first-letter{
+  font-family:"Fraunces", serif;
+  font-variation-settings:"opsz" 144, "wght" 700;
+  font-size:5.2em; line-height:.85; float:left;
+  padding:8px 12px 0 0; color:var(--accent);
+}
+
+section{padding:0 0 14px}
+
+/* ---------------- callouts ---------------- */
+.callout{
+  border:1px solid var(--rule);
+  background:#fffdf6;
+  padding:18px 20px;
+  margin:22px 0;
+  font-family:"IBM Plex Sans", sans-serif;
+  font-size:16px;
+  line-height:1.5;
+  position:relative;
+}
+.callout::before{
+  content:""; position:absolute; left:0; top:0; bottom:0; width:4px;
+  background:var(--accent);
+}
+.callout.warn::before{background:var(--warn)}
+.callout.good::before{background:var(--good)}
+.callout.bad::before{background:var(--bad)}
+.callout .label{
+  display:inline-block;
+  font-size:11px; letter-spacing:.14em; text-transform:uppercase;
+  font-weight:700; color:var(--accent);
+  margin-bottom:6px;
+}
+.callout.warn .label{color:var(--warn)}
+.callout.good .label{color:var(--good)}
+.callout.bad .label{color:var(--bad)}
+
+/* ---------------- evidence tags ---------------- */
+.tag{
+  display:inline-block;
+  font-family:"IBM Plex Sans", sans-serif;
+  font-size:10px; font-weight:700;
+  letter-spacing:.1em; text-transform:uppercase;
+  padding:2px 8px; border-radius:2px;
+  background:var(--tag-bg); border:1px solid currentColor;
+  vertical-align:middle;
+  margin:0 4px;
+}
+.tag.known{color:var(--tag-known)}
+.tag.vendor{color:var(--tag-vendor)}
+.tag.validated{color:var(--tag-validated)}
+.tag.unknown{color:var(--tag-unknown)}
+
+/* ---------------- evidence legend ---------------- */
+.legend{
+  display:grid;
+  grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));
+  gap:14px;
+  margin:22px 0 8px;
+}
+.legend .item{
+  border:1px solid var(--rule);
+  padding:14px 16px;
+  background:#fff;
+  font-family:"IBM Plex Sans", sans-serif;
+  font-size:14px;
+  line-height:1.45;
+}
+.legend .item .tag{margin-left:0; margin-right:8px}
+.legend .item p{font-size:14px; margin:6px 0 0; color:var(--ink-2)}
+
+/* ---------------- tables ---------------- */
+.tablewrap{overflow-x:auto; margin:18px 0 22px; border:1px solid var(--rule); background:#fff}
+table{
+  width:100%; border-collapse:collapse;
+  font-family:"IBM Plex Sans", sans-serif;
+  font-size:14px;
+  line-height:1.45;
+}
+th, td{
+  text-align:left; vertical-align:top;
+  padding:10px 12px;
+  border-bottom:1px solid #e3ddd0;
+}
+th{
+  background:#f1ecdf;
+  font-weight:600;
+  font-size:12px; letter-spacing:.06em; text-transform:uppercase;
+  color:var(--ink-2);
+  position:sticky; top:0;
+}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover{background:#fbf8ef}
+td code{
+  font-family:"JetBrains Mono", monospace;
+  font-size:12px; background:#f1ecdf; padding:1px 5px; border-radius:2px;
+}
+
+/* ---------------- TOC ---------------- */
+.toc{
+  background:#fff;
+  border:1px solid var(--rule);
+  padding:22px 26px;
+  margin:28px 0;
+  font-family:"IBM Plex Sans", sans-serif;
+}
+.toc h4{margin-top:0}
+.toc ol{
+  columns:2; column-gap:32px;
+  padding-left:18px;
+  font-size:14px;
+}
+.toc ol li{margin-bottom:6px}
+.toc a{text-decoration:none; color:var(--ink-2)}
+.toc a:hover{color:var(--accent)}
+@media (max-width:760px){ .toc ol{columns:1} }
+
+/* ---------------- pipeline diagram ---------------- */
+.diagram-wrap{
+  background:#fff;
+  border:1px solid var(--rule);
+  padding:18px;
+  margin:20px 0 26px;
+  overflow-x:auto;
+}
+.diagram-wrap svg{display:block; margin:0 auto; max-width:100%; height:auto}
+.diagram-caption{
+  font-family:"IBM Plex Sans", sans-serif;
+  font-size:13px; color:var(--mute);
+  margin-top:10px; text-align:center;
+  font-style:italic;
+}
+
+/* ---------------- risk matrix ---------------- */
+.matrix{
+  display:grid;
+  grid-template-columns:140px repeat(3, 1fr);
+  gap:1px;
+  background:var(--rule);
+  border:1px solid var(--rule);
+  margin:18px 0;
+  font-family:"IBM Plex Sans", sans-serif;
+  font-size:13px;
+}
+.matrix > div{background:#fff; padding:10px 12px}
+.matrix .mhead{
+  background:#1d2429; color:#fff;
+  font-weight:600;
+  font-size:11px; letter-spacing:.08em; text-transform:uppercase;
+}
+.matrix .mrow{background:#f1ecdf; font-weight:600; font-size:12px}
+.matrix .mcell{font-size:13px; line-height:1.4}
+.sev-c{background:#fce5e5 !important}
+.sev-h{background:#fbeed6 !important}
+.sev-m{background:#fff8e0 !important}
+.sev-l{background:#eaf2e6 !important}
+
+/* ---------------- footnote markers ---------------- */
+sup.fn{
+  font-family:"IBM Plex Sans", sans-serif;
+  font-size:11px; font-weight:600;
+  color:var(--accent-2);
+  margin:0 1px;
+}
+sup.fn a{text-decoration:none; color:var(--accent-2)}
+sup.fn a:hover{color:var(--accent)}
+
+/* ---------------- references ---------------- */
+.refs{
+  font-family:"IBM Plex Sans", sans-serif;
+  font-size:14px;
+  line-height:1.5;
+  padding:0;
+  list-style:none;
+  counter-reset:ref;
+}
+.refs li{
+  counter-increment:ref;
+  padding:10px 0 10px 38px;
+  border-bottom:1px dashed #d6d0c0;
+  position:relative;
+}
+.refs li::before{
+  content:counter(ref);
+  position:absolute; left:0; top:10px;
+  font-weight:700; color:var(--accent);
+  font-family:"JetBrains Mono", monospace;
+  font-size:13px;
+}
+.refs li:target{background:#fbf8ef; padding-left:42px}
+.refs a{word-break:break-word}
+
+/* ---------------- footer ---------------- */
+footer{
+  margin-top:64px;
+  padding:40px 22px;
+  background:#11161a;
+  color:#cfd3d8;
+  font-family:"IBM Plex Sans", sans-serif;
+  font-size:14px;
+}
+footer .wrap{display:flex; justify-content:space-between; flex-wrap:wrap; gap:24px}
+footer a{color:#fff}
+footer .colophon{max-width:520px; line-height:1.55; color:#a8aeb5}
+
+/* ---------------- utility ---------------- */
+.mute{color:var(--mute)}
+.kicker{
+  font-family:"IBM Plex Sans", sans-serif;
+  font-size:12px; letter-spacing:.12em; text-transform:uppercase;
+  color:var(--mute);
+  margin:0 0 6px;
+}
+
+@media print{
+  .topbar, footer{display:none}
+  body{background:#fff; color:#000; font-size:11pt}
+  h1, h2, h3{page-break-after:avoid}
+  table{font-size:9pt}
+  a{color:#000; text-decoration:underline}
+}
+</style>
+</head>
+<body>
+
+<!-- ============================================================== -->
+<!-- TOP BAR -->
+<!-- ============================================================== -->
+<nav class="topbar" aria-label="Section navigation">
+  <div class="topbar-inner">
+    <span class="brand">DataDrivenMed <span class="dot">·</span> Field Guide</span>
+    <div class="topnav">
+      <a href="#how-to-read">How to read</a>
+      <a href="#stack">The stack</a>
+      <a href="#agents">Agents</a>
+      <a href="#pipeline">Pipeline</a>
+      <a href="#failures">Failures</a>
+      <a href="#evaluation">Evaluation</a>
+      <a href="#governance">Governance</a>
+      <a href="#education">Education</a>
+      <a href="#vendors">Vendors</a>
+      <a href="#plan">90-day plan</a>
+      <a href="#refs">Sources</a>
+    </div>
+  </div>
+</nav>
+
+<!-- ============================================================== -->
+<!-- HERO -->
+<!-- ============================================================== -->
+<header class="hero">
+  <p class="eyebrow">A field guide for medical educators, residents, and students</p>
+  <h1>Under the hood of the <em>agentic EHR</em>.</h1>
+  <p class="deck">
+    Epic announced Art, Penny, and Emmie at UGM 2025 and previewed an Agent Factory at HIMSS 2026.
+    AI Charting went generally available in early 2026.<sup class="fn"><a href="#ref-1">1</a></sup>
+    Most writing about this shift is either marketing or panic. Neither is useful at the bedside.
+    This guide takes a different stance: what the agents actually do, where they break in real Epic workflows,
+    how to evaluate them locally, and what an attending should look for when a trainee hands you a draft.
+    Every substantive claim is tagged by evidence tier so you can see what is verified, what is vendor-claimed,
+    and what is still unknown.
+  </p>
+  <div class="byline">
+    <span><strong>Ram Paragi, MD</strong> — Director, Strategic Outcomes and Accreditation, LSU Health New Orleans School of Medicine</span>
+    <span>Version 1.0 · May 2026</span>
+    <span>DataDrivenMed</span>
+  </div>
+</header>
+
+<main class="wrap">
+
+<!-- ============================================================== -->
+<!-- TOC -->
+<!-- ============================================================== -->
+<div class="toc" aria-label="Table of contents">
+  <h4>Contents</h4>
+  <ol>
+    <li><a href="#how-to-read">How to read this guide</a></li>
+    <li><a href="#mental-model">A 60-second mental model</a></li>
+    <li><a href="#stack">The Epic stack in plain language</a></li>
+    <li><a href="#agents">Meet the agents: Art, Penny, Emmie</a></li>
+    <li><a href="#pipeline">The pipeline, layer by layer</a></li>
+    <li><a href="#failures">A taxonomy of failures</a></li>
+    <li><a href="#evaluation">An evaluation framework you can actually run</a></li>
+    <li><a href="#risk">Risk matrix</a></li>
+    <li><a href="#governance">Governance and oversight</a></li>
+    <li><a href="#education">Medical education impact</a></li>
+    <li><a href="#vendors">The vendor landscape in context</a></li>
+    <li><a href="#plan">A 90-day action plan</a></li>
+    <li><a href="#unresolved">Unresolved questions to watch</a></li>
+    <li><a href="#glossary">Glossary</a></li>
+    <li><a href="#refs">Sources and methods</a></li>
+  </ol>
+</div>
+
+<!-- ============================================================== -->
+<!-- §1 HOW TO READ -->
+<!-- ============================================================== -->
+<section id="how-to-read">
+<h2>1. How to read this guide</h2>
+
+<p class="lede">
+The two dominant modes of writing about Epic's new AI agents are marketing and panic. This guide tries for a third
+mode: treat the tools as serious engineering, then ask serious clinical and educational questions about them. The
+honest answer to most of those questions is that we have partial evidence and an enormous deployment, which is an
+uncomfortable place to teach from but a real one.
+</p>
+
+<p>
+Throughout, every substantive claim carries one of four evidence tags. Read the tag before you read the claim.
+</p>
+
+<div class="legend">
+  <div class="item">
+    <span class="tag known">Known</span>
+    <p>Confirmed by multiple independent public sources (peer-reviewed literature, federal documents, or several independent press accounts).</p>
+  </div>
+  <div class="item">
+    <span class="tag vendor">Vendor-claimed</span>
+    <p>Stated by Epic or a partner. Not yet independently replicated. Use as a hypothesis, not as fact.</p>
+  </div>
+  <div class="item">
+    <span class="tag validated">Independently validated</span>
+    <p>Peer-reviewed work, ideally multi-site, with disaggregated subgroup results and no major vendor conflict.</p>
+  </div>
+  <div class="item">
+    <span class="tag unknown">Unknown</span>
+    <p>Plausible mechanism, no published evidence either way. Worth tracking.</p>
+  </div>
+</div>
+
+<div class="callout warn">
+  <span class="label">A note on the regulatory framing you may have seen elsewhere</span>
+  <p style="margin:0">
+  You will see other write-ups assert a "2026 HIPAA mandate for AI audit logs." That phrasing overstates the
+  regulatory state. The HHS Office for Civil Rights published an NPRM to update the HIPAA Security Rule on
+  December 27, 2024 (Federal Register, January 6, 2025).<sup class="fn"><a href="#ref-2">2</a></sup>
+  As of this writing, the final rule has not been issued, and AI-specific audit logging is implied by broader
+  audit-log strengthening rather than written as a standalone mandate.<sup class="fn"><a href="#ref-3">3</a></sup>
+  I treat the proposed rule as the right planning baseline, not as settled law.
+  </p>
+</div>
+
+</section>
+
+<!-- ============================================================== -->
+<!-- §2 MENTAL MODEL -->
+<!-- ============================================================== -->
+<section id="mental-model">
+<h2>2. A 60-second mental model</h2>
+
+<p>
+Think of Epic as an operating system. Until recently, every click in that OS was a human action — open a chart, write a
+note, sign an order. An <em>agent</em> is a program that can take some of those actions on your behalf, decide what to
+do next based on context, and hand off to other agents when its job is done. The Agent Factory is the workshop where
+those agents are configured.
+</p>
+
+<p>
+Three agents are the public face of this shift: Art writes the note and surfaces clinical context; Penny
+handles coding, prior authorization, denials, and appeals; Emmie talks to patients in the portal.
+<sup class="fn"><a href="#ref-1">1</a></sup>
+<sup class="fn"><a href="#ref-4">4</a></sup>
+The interesting claim is not any single agent. It is that they share context. Emmie can collect what a patient
+wants to discuss before the visit; Art can absorb that agenda; Penny can read the resulting note for coding.
+<span class="tag vendor">Vendor-claimed</span> at this level of integration.<sup class="fn"><a href="#ref-5">5</a></sup>
+</p>
+
+<p>
+For an educator, the practical question is no longer "is the AI good enough." It is: <em>what does it mean to
+supervise, assess, and train a clinician whose notes were drafted by software, whose coding was suggested by software,
+and whose patient already had a conversation with software before the visit started?</em>
+</p>
+</section>
+
+<!-- ============================================================== -->
+<!-- §3 THE STACK -->
+<!-- ============================================================== -->
+<section id="stack">
+<h2>3. The Epic stack in plain language</h2>
+
+<p>
+Underneath the agents are four data layers and a cloud execution layer. You do not need to operate any of them, but
+you need to know which is which when something goes wrong.
+</p>
+
+<div class="tablewrap">
+<table>
+<thead>
+<tr><th>Layer</th><th>What it is</th><th>Why a clinician should care</th><th>Tag</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td><strong>Chronicles</strong></td>
+  <td>Epic's real-time operational database. Hierarchical, in-memory. Everything the floor sees.</td>
+  <td>If Chronicles is slow, the EHR is slow. The agents read from and write to Chronicles.</td>
+  <td><span class="tag known">Known</span></td>
+</tr>
+<tr>
+  <td><strong>Clarity</strong></td>
+  <td>A relational SQL reporting database. Built nightly from Chronicles via ETL.</td>
+  <td>This is where retrospective audits, QI, and AI accountability investigations live.</td>
+  <td><span class="tag known">Known</span></td>
+</tr>
+<tr>
+  <td><strong>Caboodle</strong></td>
+  <td>Enterprise data warehouse with a dimensional model. Faster for dashboards.</td>
+  <td>Where executive scorecards on AI performance will be tracked.</td>
+  <td><span class="tag known">Known</span></td>
+</tr>
+<tr>
+  <td><strong>Cosmos</strong></td>
+  <td>Cooperative de-identified dataset pooled across participating health systems. Hundreds of millions of patients.</td>
+  <td>This is the training corpus for Epic's medical foundation models, and the source Art queries for similar cases.<sup class="fn"><a href="#ref-1">1</a></sup></td>
+  <td><span class="tag known">Known</span></td>
+</tr>
+<tr>
+  <td><strong>Nebula</strong></td>
+  <td>Epic's cloud execution layer on Microsoft Azure. Runs heavy machine learning workloads off the local installation.</td>
+  <td>Large language model calls leave your hospital network and run in Azure, under contractual protections.</td>
+  <td><span class="tag vendor">Vendor-claimed</span> at the level of architectural detail in some accounts; the Microsoft / Dragon Copilot partnership for Art is reported.<sup class="fn"><a href="#ref-6">6</a></sup></td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<p>
+A few practical implications follow from this layering. Audit investigations happen in Clarity, not at the bedside.
+Slowness during the workday usually means Chronicles is under load, not that the AI is broken. And the LLM behind
+your drafted note is almost certainly not running on a server in your hospital basement. It is running in a Microsoft
+data center under a business associate agreement. If your institution has not seen and reviewed that BAA, that is a
+governance question worth raising.
+</p>
+
+</section>
+
+<!-- ============================================================== -->
+<!-- §4 AGENTS -->
+<!-- ============================================================== -->
+<section id="agents">
+<h2>4. Meet the agents: Art, Penny, Emmie</h2>
+
+<h3>Art — the clinician copilot</h3>
+<p>
+Art is the clinician-facing agent. At UGM 2025 Epic positioned it as an "active AI digital colleague" that can pull
+vitals, update family history, draft notes, and place orders.<sup class="fn"><a href="#ref-1">1</a></sup>
+<sup class="fn"><a href="#ref-4">4</a></sup>
+AI Charting, the ambient documentation feature inside Art, was released early in 2026.<sup class="fn"><a href="#ref-7">7</a></sup>
+At HIMSS 2026 Epic also announced a Diagnosis Checker capability inside Art that suggests differentials by analyzing
+symptom and outcome patterns against Cosmos.<sup class="fn"><a href="#ref-5">5</a></sup>
+The Microsoft partnership using Dragon Copilot technology for the ambient piece is publicly reported.<sup class="fn"><a href="#ref-6">6</a></sup>
+</p>
+
+<p>
+What Art does in a real clinic, distilled: it listens to the encounter, drafts a structured note, suggests laboratory,
+imaging, and medication orders, lets you reshape the note by voice ("turn the HPI into bullets"), and pulls real-world
+evidence from Cosmos when asked. <span class="tag vendor">Vendor-claimed</span> at the level of specific workflow
+behaviors; <span class="tag known">Known</span> at the level of general capability set.
+</p>
+
+<h3>Penny — the revenue-cycle copilot</h3>
+<p>
+Penny suggests professional billing codes, drafts appeal letters for denied claims, and handles parts of the prior
+authorization workflow.<sup class="fn"><a href="#ref-1">1</a></sup><sup class="fn"><a href="#ref-4">4</a></sup>
+Epic has reported, at HIMSS 2026, that the most active customer sites have seen coding-related denials drop by more
+than 20%.<sup class="fn"><a href="#ref-5">5</a></sup> Take that number as <span class="tag vendor">Vendor-claimed</span>.
+It comes from selected customers reported by the vendor, not from independent multi-site replication.
+</p>
+
+<p>
+For educators, the relevant fact about Penny is that coding feedback has historically been one of the few financial
+signals that reaches trainees during residency. When Penny abstracts that away, a training program needs to make a
+deliberate choice about how — or whether — to keep that loop open for learners.
+</p>
+
+<h3>Emmie — the patient-facing assistant</h3>
+<p>
+Emmie sits inside MyChart. It books and reschedules appointments, asks patients what they want to discuss before
+visits, and explains lab results in plain language.<sup class="fn"><a href="#ref-1">1</a></sup>
+<sup class="fn"><a href="#ref-4">4</a></sup>
+The headline integration claim is that Emmie can build a visit agenda together with Art so that the patient's
+priorities and the clinician's priorities meet in one view.<sup class="fn"><a href="#ref-5">5</a></sup>
+</p>
+
+<p>
+A clinical implication that is easy to miss: a patient may arrive having already had a conversation with Emmie about
+their concerns. What you see on screen as "the agenda" was shaped by that conversation. If the agenda is wrong,
+the conversation is upstream of you and worth knowing about.
+</p>
+
+<h3>The Agent Factory itself</h3>
+<p>
+The Agent Factory is the low-code environment in which health systems build their own agents on top of Epic.
+<span class="tag known">Known</span> from HIMSS 2026 coverage that such a platform exists and is positioned as a
+configuration and orchestration tool.<sup class="fn"><a href="#ref-5">5</a></sup>
+Detailed component breakdowns that circulate in synthesis writeups — "Visual Builder UI", "Local Protocol Bindings",
+"Knowledge Base Standardizations", "Monitoring and Guardrail Core" — describe a plausible architecture but are not
+all individually documented in Epic's public materials.<sup class="fn"><a href="#ref-8">8</a></sup>
+Treat the names as <span class="tag unknown">Unknown</span> until you see them in Epic UserWeb documentation that
+your institution can independently verify.
+</p>
+
+</section>
+
+<!-- ============================================================== -->
+<!-- §5 PIPELINE -->
+<!-- ============================================================== -->
+<section id="pipeline">
+<h2>5. The pipeline, layer by layer</h2>
+
+<p>
+The single most useful mental model for failure analysis is a ten-layer pipeline. Each layer does a specific job, and
+each layer has its own characteristic failure modes. When something looks wrong in a drafted note, the layer where the
+error originates often tells you whether you are looking at a workflow problem, a model problem, or a governance problem.
+</p>
+
+<div class="diagram-wrap" aria-label="Pipeline diagram">
+<svg viewBox="0 0 1100 540" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Ten-layer agentic EHR pipeline">
+  <defs>
+    <style><![CDATA[
+      .lyr{fill:#fffdf6; stroke:#1d2429; stroke-width:1.4}
+      .lyr-h{fill:#11161a}
+      .lyr-t{font-family:"IBM Plex Sans", sans-serif; font-size:13px; fill:#11161a}
+      .lyr-n{font-family:"IBM Plex Sans", sans-serif; font-size:11px; fill:#5a6470}
+      .lyr-num{font-family:"JetBrains Mono", monospace; font-size:13px; font-weight:700; fill:#9a2a2a}
+      .arr{stroke:#1d2429; stroke-width:1.4; fill:none; marker-end:url(#arrowhead)}
+      .grp{font-family:"IBM Plex Sans", sans-serif; font-size:12px; letter-spacing:.08em; text-transform:uppercase; fill:#9a2a2a; font-weight:700}
+      .grpbox{fill:none; stroke:#9a2a2a; stroke-dasharray:4 3; stroke-width:1}
+    ]]></style>
+    <marker id="arrowhead" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#1d2429"/>
+    </marker>
+  </defs>
+
+  <!-- group: capture -->
+  <rect class="grpbox" x="20" y="40" width="320" height="180" rx="4"/>
+  <text class="grp" x="36" y="32">Capture &amp; transcription</text>
+
+  <rect class="lyr" x="36" y="56" width="290" height="44" rx="3"/>
+  <text class="lyr-num" x="50" y="84">01</text>
+  <text class="lyr-t" x="80" y="78">Capture (audio / MyChart text)</text>
+  <text class="lyr-n" x="80" y="93">microphone, portal, voice command</text>
+
+  <rect class="lyr" x="36" y="108" width="290" height="44" rx="3"/>
+  <text class="lyr-num" x="50" y="136">02</text>
+  <text class="lyr-t" x="80" y="130">Preprocessing &amp; diarization</text>
+  <text class="lyr-n" x="80" y="145">noise reduction, speaker separation</text>
+
+  <rect class="lyr" x="36" y="160" width="290" height="44" rx="3"/>
+  <text class="lyr-num" x="50" y="188">03</text>
+  <text class="lyr-t" x="80" y="182">ASR — speech recognition</text>
+  <text class="lyr-n" x="80" y="197">audio to text, medical vocab tuning</text>
+
+  <!-- group: reasoning -->
+  <rect class="grpbox" x="380" y="40" width="320" height="280" rx="4"/>
+  <text class="grp" x="396" y="32">Retrieval, reasoning, orchestration</text>
+
+  <rect class="lyr" x="396" y="56" width="290" height="44" rx="3"/>
+  <text class="lyr-num" x="410" y="84">04</text>
+  <text class="lyr-t" x="440" y="78">Retrieval (chart, labs, policy)</text>
+  <text class="lyr-n" x="440" y="93">Chronicles + context layer</text>
+
+  <rect class="lyr" x="396" y="108" width="290" height="44" rx="3"/>
+  <text class="lyr-num" x="410" y="136">05</text>
+  <text class="lyr-t" x="440" y="130">Reasoning / drafting (the LLM)</text>
+  <text class="lyr-n" x="440" y="145">runs in Azure, under BAA</text>
+
+  <rect class="lyr" x="396" y="160" width="290" height="44" rx="3"/>
+  <text class="lyr-num" x="410" y="188">06</text>
+  <text class="lyr-t" x="440" y="182">Orchestration across agents</text>
+  <text class="lyr-n" x="440" y="197">Art ↔ Penny ↔ Emmie handoffs</text>
+
+  <rect class="lyr" x="396" y="212" width="290" height="44" rx="3"/>
+  <text class="lyr-num" x="410" y="240">07</text>
+  <text class="lyr-t" x="440" y="234">Guardrails &amp; freshness checks</text>
+  <text class="lyr-n" x="440" y="249">PHI scoping, vocab versioning</text>
+
+  <rect class="lyr" x="396" y="264" width="290" height="44" rx="3"/>
+  <text class="lyr-num" x="410" y="292">08</text>
+  <text class="lyr-t" x="440" y="286">EHR write-back &amp; order suggestion</text>
+  <text class="lyr-n" x="440" y="301">drafts placed in Chronicles</text>
+
+  <!-- group: oversight -->
+  <rect class="grpbox" x="740" y="40" width="340" height="180" rx="4"/>
+  <text class="grp" x="756" y="32">Clinician &amp; oversight</text>
+
+  <rect class="lyr" x="756" y="56" width="305" height="44" rx="3"/>
+  <text class="lyr-num" x="770" y="84">09</text>
+  <text class="lyr-t" x="800" y="78">Review and sign-off</text>
+  <text class="lyr-n" x="800" y="93">clinician edits, attests, signs</text>
+
+  <rect class="lyr" x="756" y="108" width="305" height="44" rx="3"/>
+  <text class="lyr-num" x="770" y="136">10</text>
+  <text class="lyr-t" x="800" y="130">Audit &amp; retrospective review</text>
+  <text class="lyr-n" x="800" y="145">Clarity + immutable logs</text>
+
+  <!-- failure callout -->
+  <rect x="740" y="240" width="340" height="80" rx="3" fill="#fce5e5" stroke="#7a1a1a" stroke-width="1"/>
+  <text class="grp" x="756" y="260" fill="#7a1a1a">Where the catastrophic failures live</text>
+  <text class="lyr-n" x="756" y="280">Hallucinations and invented PE: layer 5.</text>
+  <text class="lyr-n" x="756" y="295">Wrong-speaker errors: layer 2.</text>
+  <text class="lyr-n" x="756" y="310">Stale retrieval: layers 4 + 7.</text>
+
+  <!-- arrows -->
+  <path class="arr" d="M 326 78 L 396 78"/>
+  <path class="arr" d="M 326 130 L 396 130"/>
+  <path class="arr" d="M 326 182 L 396 182"/>
+  <path class="arr" d="M 686 78 L 756 78"/>
+  <path class="arr" d="M 686 286 C 720 286, 730 130, 756 130"/>
+
+  <!-- bottom band: data layers -->
+  <rect x="20" y="370" width="1060" height="60" fill="#11161a"/>
+  <text class="grp" x="36" y="392" fill="#fff">Data substrate</text>
+  <text class="lyr-t" x="36" y="416" fill="#fff" style="font-weight:600">Chronicles</text>
+  <text class="lyr-n" x="36" y="430" fill="#a8aeb5">live operational</text>
+  <text class="lyr-t" x="220" y="416" fill="#fff" style="font-weight:600">Clarity</text>
+  <text class="lyr-n" x="220" y="430" fill="#a8aeb5">reporting (audit)</text>
+  <text class="lyr-t" x="400" y="416" fill="#fff" style="font-weight:600">Caboodle</text>
+  <text class="lyr-n" x="400" y="430" fill="#a8aeb5">data warehouse</text>
+  <text class="lyr-t" x="580" y="416" fill="#fff" style="font-weight:600">Cosmos</text>
+  <text class="lyr-n" x="580" y="430" fill="#a8aeb5">cooperative de-identified corpus</text>
+  <text class="lyr-t" x="820" y="416" fill="#fff" style="font-weight:600">Nebula on Azure</text>
+  <text class="lyr-n" x="820" y="430" fill="#a8aeb5">cloud execution layer</text>
+
+  <!-- bottom band: governance -->
+  <rect x="20" y="450" width="1060" height="60" fill="#fffdf6" stroke="#1d2429"/>
+  <text class="grp" x="36" y="472">Cross-cutting</text>
+  <text class="lyr-t" x="36" y="494">FHIR &amp; SMART on FHIR APIs</text>
+  <text class="lyr-t" x="320" y="494">Model Context Protocol (MCP)</text>
+  <text class="lyr-t" x="600" y="494">PHI minimum-necessary controls</text>
+  <text class="lyr-t" x="860" y="494">BAA &amp; audit trail policy</text>
+</svg>
+<p class="diagram-caption">The ten-layer pipeline. Capture and transcription, retrieval-and-reasoning, then clinician and audit oversight. The data substrate (bottom) is the same regardless of which agent is running.</p>
+</div>
+
+<h3>Layer 1 — Capture</h3>
+<p>
+A microphone, a portal message, or a voice command starts the chain. Capture failure is usually obvious: no
+recording indicator, no transcript. The non-obvious failure is partial capture, where the system records the
+beginning of an encounter but drops out during a sensitive disclosure. Detection: spot-check transcripts against
+known encounter length.
+</p>
+
+<h3>Layer 2 — Preprocessing and diarization</h3>
+<p>
+The system separates speakers and cleans audio. This is where wrong-speaker errors originate. A geriatrician in a
+published qualitative study described a case where symptoms were misattributed to the patient rather than to a family
+member who had spoken during the visit.<sup class="fn"><a href="#ref-9">9</a></sup>
+That single example tells you why diarization matters at the bedside.
+</p>
+
+<h3>Layer 3 — ASR (speech recognition)</h3>
+<p>
+Audio becomes text. Errors here cluster around drug names, dosages, anatomy, and accented or code-switching
+speech.<sup class="fn"><a href="#ref-9">9</a></sup>
+A peer-reviewed cardiology review published January 2026 specifically warns that errors in precise, time-sensitive
+documentation can carry greater risk in cardiology and argues for specialty-specific validation before adoption.<sup class="fn"><a href="#ref-10">10</a></sup>
+</p>
+
+<h3>Layer 4 — Retrieval</h3>
+<p>
+Before the LLM drafts anything, the system pulls relevant chart context: prior notes, problem list, medications,
+labs, sometimes guidelines or formulary. If the retrieval pulls stale data, the draft will look authoritative
+and still be wrong. This is the layer most clinicians do not think about and the one most worth auditing.
+</p>
+
+<h3>Layer 5 — Reasoning and drafting</h3>
+<p>
+The large language model writes the note. This is where hallucinations and omissions live. Independent literature
+on ambient scribes converges around an overall error rate near 1 to 3% with distinct failure modes — fabrication,
+critical omission, misattribution, contextual error.<sup class="fn"><a href="#ref-11">11</a></sup>
+A UCSF cross-sectional study of GPT-4 drafting emergency department encounter summaries found that only 33% of
+GPT-4 summaries were entirely free of inaccuracy, hallucination, and omission across all evaluated sections.<sup class="fn"><a href="#ref-12">12</a></sup>
+A 1 to 3% error rate sounds small. It is not, if you multiply it across a clinic year.
+</p>
+
+<h3>Layer 6 — Orchestration across agents</h3>
+<p>
+Art hands context to Penny. Penny pulls coding context that may, in subtle ways, influence what shows up in
+clinical narrative. Emmie collects pre-visit input from a patient and feeds it forward. Each handoff is an
+opportunity for context to leak in directions that are not obvious. <span class="tag unknown">Unknown</span>
+how aggressively current configurations guard against revenue-cycle context leaking into clinical text;
+this is a fair question for vendor and institution.
+</p>
+
+<h3>Layer 7 — Guardrails and freshness checks</h3>
+<p>
+Modern clinical AI architectures include a governance layer between the data and the model that enforces
+minimum-necessary access, scrubs sensitive data classes, and tracks the freshness of clinical vocabularies and
+drug-interaction tables. <span class="tag vendor">Vendor-claimed</span> at the level of specific component names;
+the underlying need is real and reflected in current FDA thinking on clinical decision support transparency.<sup class="fn"><a href="#ref-13">13</a></sup>
+</p>
+
+<h3>Layer 8 — EHR write-back and order suggestion</h3>
+<p>
+The draft and any suggested orders appear in the chart. The risk here is one-click acceptance: the orders are
+right there, framed as suggestions, and the cognitive cost of declining is higher than the cost of accepting.
+This is the textbook setting for automation bias.<sup class="fn"><a href="#ref-14">14</a></sup>
+</p>
+
+<h3>Layer 9 — Review and sign-off</h3>
+<p>
+The clinician edits and signs. Epic and other vendors emphasize that the clinician retains authority over the
+final note. That is true in policy. The question for educators is whether it is true in practice. Edit-rate
+distributions answer that question. A very low edit rate is not a sign that the AI is excellent; it can be a
+sign that clinicians have stopped reading.
+</p>
+
+<h3>Layer 10 — Audit and retrospective review</h3>
+<p>
+Logs of what was retrieved, drafted, edited, and signed. The proposed HIPAA Security Rule update strengthens audit
+log expectations broadly.<sup class="fn"><a href="#ref-2">2</a></sup>
+FDA's January 2026 update to the Clinical Decision Support guidance keeps transparency at the center of what
+separates non-device CDS from device CDS.<sup class="fn"><a href="#ref-13">13</a></sup>
+Practical takeaway: your institution should be able to reconstruct, for any signed note, the context the AI saw and
+what it drafted before you edited it. If it cannot, that is a finding.
+</p>
+
+</section>
+
+<!-- ============================================================== -->
+<!-- §6 FAILURES -->
+<!-- ============================================================== -->
+<section id="failures">
+<h2>6. A taxonomy of failures</h2>
+
+<p>
+Bring this table to attending rounds. When a resident hands you an AI-drafted note that seems off, the useful question
+is not "is the AI good." The useful question is which of these failure modes you are looking at. That diagnosis
+determines whether you are dealing with a workflow problem, a model problem, or a governance problem.
+</p>
+
+<div class="tablewrap">
+<table>
+<thead>
+<tr>
+  <th style="width:180px">Failure mode</th>
+  <th style="width:90px">Layer</th>
+  <th>Clinical signature</th>
+  <th>Educational signature</th>
+  <th>How to detect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><strong>Fabrication / hallucination</strong></td>
+  <td>5</td>
+  <td>A medication, history item, or finding appears in the note that the patient never reported. One published case: atorvastatin documented in a patient who had never taken it.<sup class="fn"><a href="#ref-9">9</a></sup></td>
+  <td>Trainees come to trust authoritative-sounding output and stop verifying.</td>
+  <td>Random sampling against audio or against the patient's own recollection at follow-up. Track draft edit rate by section.</td>
+</tr>
+<tr>
+  <td><strong>Critical omission</strong></td>
+  <td>3, 4, 5</td>
+  <td>A red-flag symptom or relevant past procedure is missing.</td>
+  <td>Trainees who were not in the room may not realize what is missing.</td>
+  <td>Audit transcript vs. note for high-risk fields.</td>
+</tr>
+<tr>
+  <td><strong>Substitution</strong></td>
+  <td>3, 5</td>
+  <td>"Lisinopril" written when "losartan" was said; left for right; mg for mcg.</td>
+  <td>Trainees may learn to gloss similar-sounding terms.</td>
+  <td>Pharmacy reconciliation flags; structured med-rec comparison.</td>
+</tr>
+<tr>
+  <td><strong>Wrong-speaker / misattribution</strong></td>
+  <td>2, 5</td>
+  <td>Family member's symptoms entered as the patient's, or vice versa.<sup class="fn"><a href="#ref-9">9</a></sup></td>
+  <td>Trainees may miss the inversion if they did not lead the encounter.</td>
+  <td>Internal consistency checks between HPI and family history; spot audits of multi-speaker encounters.</td>
+</tr>
+<tr>
+  <td><strong>Negation flip</strong></td>
+  <td>3, 5</td>
+  <td>"Denies chest pain" becomes "chest pain." Clinically catastrophic.</td>
+  <td>Trainees may sign without re-reading negations.</td>
+  <td>Targeted negation accuracy tests against a held-out evaluation set.</td>
+</tr>
+<tr>
+  <td><strong>Temporal error</strong></td>
+  <td>4, 5</td>
+  <td>A two-year-old episode is documented as current.</td>
+  <td>Trainees absorb loose temporal language as acceptable.</td>
+  <td>Timeline checks against prior-note dates.</td>
+</tr>
+<tr>
+  <td><strong>Invented physical exam</strong></td>
+  <td>5</td>
+  <td>Exam findings are documented for exams that were not performed. Direct fraud and malpractice exposure.</td>
+  <td>Trainees may skip the exam, trusting the drafted version.</td>
+  <td>Hard rule: PE requires explicit clinician attestation, not AI default.</td>
+</tr>
+<tr>
+  <td><strong>Invented consent / counseling language</strong></td>
+  <td>5</td>
+  <td>Consent or counseling text appears that did not occur in the room.</td>
+  <td>Trainees see counseling as a template, not a conversation.</td>
+  <td>Audit consent/counseling sections against transcript and patient survey.</td>
+</tr>
+<tr>
+  <td><strong>Stale retrieval</strong></td>
+  <td>4, 7</td>
+  <td>Recommendation based on a superseded guideline or outdated drug-interaction table.</td>
+  <td>Trainees learn obsolete care patterns.</td>
+  <td>Compare retrieved citation date vs. current standard. Set freshness service-level objectives.</td>
+</tr>
+<tr>
+  <td><strong>Over-permissioned context</strong></td>
+  <td>4, 7</td>
+  <td>Sensitive PHI (behavioral health, sexual health) surfaces inadvertently in contexts where it does not belong.</td>
+  <td>Trainees may see information they were not authorized to access.</td>
+  <td>Periodic access reviews and minimum-necessary audits.</td>
+</tr>
+<tr>
+  <td><strong>Differential anchoring</strong></td>
+  <td>5, 6</td>
+  <td>Diagnosis Checker surfaces a ranked list; the wrong diagnosis is pursued and alternatives prematurely closed.</td>
+  <td>Trainees skip the cognitive work of independent differential generation.</td>
+  <td>In teaching settings, require trainee to commit to a differential before viewing the AI's.</td>
+</tr>
+<tr>
+  <td><strong>Automation bias and skill atrophy</strong></td>
+  <td>9</td>
+  <td>Sign-off without meaningful review. Edit rates drift toward zero.</td>
+  <td>Note-writing, history-taking, and exam skills degrade over time.</td>
+  <td>OSCE with AI off; longitudinal note-writing assessment on standardized cases.</td>
+</tr>
+<tr>
+  <td><strong>Inequity drift</strong></td>
+  <td>3, 5</td>
+  <td>Worse performance for non-English, accented, dialectal, or code-switching speakers. Stanford and Singapore researchers have specifically flagged multilingual encounters as a barrier.<sup class="fn"><a href="#ref-15">15</a></sup><sup class="fn"><a href="#ref-9">9</a></sup></td>
+  <td>Trainees learn implicitly that "the tool works" for some patient populations more than others.</td>
+  <td>Mandatory stratified subgroup evaluation by language, race/ethnicity, age, payer.</td>
+</tr>
+<tr>
+  <td><strong>Citation hallucination</strong></td>
+  <td>5</td>
+  <td>Diagnosis Checker or "Ask Emmie" cites literature that does not exist.</td>
+  <td>Trainees learn to trust cited material without verifying.</td>
+  <td>Source-existence checks; deny-list for unverifiable citations.</td>
+</tr>
+<tr>
+  <td><strong>Cross-agent context leakage</strong></td>
+  <td>6</td>
+  <td>Penny's coding pressure subtly shapes Art's drafted text, or vice versa.</td>
+  <td>Trainees see billing logic embedded in clinical narrative.</td>
+  <td>Audit cross-agent handoffs; require strict separation in policy.</td>
+</tr>
+<tr>
+  <td><strong>Latency and downtime</strong></td>
+  <td>5, 8</td>
+  <td>Encounter ends without a draft; clinician reverts to memory mid-shift.</td>
+  <td>Trainees learn an unreliable workflow.</td>
+  <td>Documented downtime procedures; measured availability and mean latency.</td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<div class="callout">
+  <span class="label">A note on edit rates</span>
+  <p style="margin:0">
+  Some vendor communications imply that low edit rates are evidence that the AI is good. They are not. They are
+  evidence of something — possibly that the AI is good, possibly that clinicians have stopped reading carefully,
+  possibly that fields are pre-locked in ways that make editing painful. Read edit rates as a signal, not a score.
+  If your edit rate distribution has a tall bar at zero, that is worth investigating.<sup class="fn"><a href="#ref-11">11</a></sup>
+  </p>
+</div>
+
+</section>
+
+<!-- ============================================================== -->
+<!-- §7 EVALUATION -->
+<!-- ============================================================== -->
+<section id="evaluation">
+<h2>7. An evaluation framework you can actually run</h2>
+
+<p>
+Most clinical AI evaluation frameworks in the literature — SPIRIT-AI, CONSORT-AI, DECIDE-AI, the AI for IMPACTS
+framework — were written for research deployments.<sup class="fn"><a href="#ref-16">16</a></sup>
+A department running an Epic deployment does not have a clinical trial; it has a clinic. The framework below scales
+the same principles to what a department can actually do in a quarter.
+</p>
+
+<h3>Six families of metrics</h3>
+
+<div class="tablewrap">
+<table>
+<thead>
+<tr><th style="width:230px">Family</th><th>What you measure</th><th>How you stratify</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td><strong>Accuracy and safety-critical errors</strong></td>
+  <td>Per-section error rates for HPI, ROS, PE, A/P, meds, allergies, vitals, orders. Distinguish minor from clinically significant.</td>
+  <td>By language, encounter complexity, specialty, modality (in person vs. tele), number of speakers, ambient noise.</td>
+</tr>
+<tr>
+  <td><strong>Calibration and uncertainty</strong></td>
+  <td>Where the system surfaces confidence (Diagnosis Checker), does its ranked order correlate with outcomes? Where it does not (most LLM outputs), how do you design workflow to compensate?</td>
+  <td>By case difficulty; by whether the clinician has seen the AI suggestion before committing.</td>
+</tr>
+<tr>
+  <td><strong>Auditability and traceability</strong></td>
+  <td>Can a given drafted sentence be traced to its retrieval sources? Can the audit log answer: who asked what, what context was passed, what was drafted, what was edited, who signed?</td>
+  <td>Sample reproducibility tests across time and across users.</td>
+</tr>
+<tr>
+  <td><strong>Latency, availability, downtime</strong></td>
+  <td>Mean and p95 draft latency. Availability percentage. Behavior under degraded load.</td>
+  <td>By time of day, day of week, encounter type.</td>
+</tr>
+<tr>
+  <td><strong>Human factors and overreliance</strong></td>
+  <td>Edit rate distributions, time saved per encounter, change in eye contact and attention allocation, longitudinal note-writing skill on standardized cases with AI off.</td>
+  <td>By career stage (student, resident, attending) and by years of EHR experience.</td>
+</tr>
+<tr>
+  <td><strong>Equity and subgroup performance</strong></td>
+  <td>Mandatory stratified evaluation. Any pre-registered subgroup gap exceeding tolerance is a finding, not a footnote.</td>
+  <td>By language, race/ethnicity, payer, age, disability status, encounter type.</td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<h3>Sampling design — a minimum-viable version</h3>
+<ul>
+  <li>200 encounters per specialty per quarter, stratified by complexity tier and patient language.</li>
+  <li>Dual blinded review with adjudication. Report inter-rater agreement (Cohen's κ).</li>
+  <li>Oversample high-risk encounter types: ED, obstetric triage, psychiatric, pediatric, oncology, multilingual encounters.</li>
+  <li>Pre-register your rubrics before sampling. This is the single biggest determinant of whether the result is publishable or defensible.</li>
+</ul>
+
+<h3>Acceptance and stop-ship thresholds</h3>
+<p>
+Thresholds should be set locally and pre-registered, but useful starting points include:
+</p>
+<ul>
+  <li>Any single fabricated medication, dose, or allergy in the sample triggers a section-level pause and root-cause analysis.</li>
+  <li>Critical-omission rate above 1% in safety-critical fields triggers a pause in expansion.</li>
+  <li>Any pre-registered subgroup performance gap that exceeds tolerance triggers a corrective action plan before broader rollout.</li>
+  <li>If the audit log cannot reconstruct the retrieval context for a sampled draft, that is a stop-ship until traceability is restored.</li>
+</ul>
+
+<div class="callout">
+  <span class="label">For research-grade work</span>
+  <p style="margin:0">
+  When the evaluation is also intended for publication or accreditation, the appropriate reporting standards are
+  SPIRIT-AI and CONSORT-AI for prospective evaluations, DECIDE-AI for early-stage live evaluations, and AI for
+  IMPACTS for longer-term real-world impact frameworks. Rajpurkar's CRAFT-MD framework is specifically designed
+  for evaluating LLMs in patient-interaction tasks using simulated conversations.<sup class="fn"><a href="#ref-17">17</a></sup>
+  All four are public.
+  </p>
+</div>
+
+</section>
+
+<!-- ============================================================== -->
+<!-- §8 RISK MATRIX -->
+<!-- ============================================================== -->
+<section id="risk">
+<h2>8. Risk matrix</h2>
+
+<p>
+Severity runs down the rows. Detectability runs across the columns — because detectability, not severity alone,
+determines how much cumulative exposure your institution carries across thousands of encounters a year.
+</p>
+
+<div class="matrix" role="table" aria-label="Risk matrix">
+  <div class="mhead">Severity</div>
+  <div class="mhead">Easy to detect</div>
+  <div class="mhead">Moderate</div>
+  <div class="mhead">Hard to detect</div>
+
+  <div class="mrow sev-c">Catastrophic</div>
+  <div class="mcell sev-c">Grossly wrong specialty terminology (rare at this severity).</div>
+  <div class="mcell sev-c">Wrong drug, wrong dose, wrong laterality — catchable by an attentive reviewer or pharmacy reconciliation.</div>
+  <div class="mcell sev-c"><strong>Fabricated allergy.</strong> <strong>Invented consent language.</strong> <strong>Negation flip on a red-flag symptom.</strong> These are the cases that cost careers. Stop-ship on a single occurrence in evaluation.</div>
+
+  <div class="mrow sev-h">High</div>
+  <div class="mcell sev-h">Obvious template mismatch.</div>
+  <div class="mcell sev-h">Substitution errors (similar drug names, laterality).</div>
+  <div class="mcell sev-h">Invented physical exam findings. Cross-agent context leakage from revenue cycle into clinical narrative.</div>
+
+  <div class="mrow sev-m">Moderate</div>
+  <div class="mcell sev-m">Style and formatting issues.</div>
+  <div class="mcell sev-m">Stale retrieval flagged by date mismatch.</div>
+  <div class="mcell sev-m">Critical omissions of ROS items. Temporal errors that misframe acuity.</div>
+
+  <div class="mrow sev-l">Low</div>
+  <div class="mcell sev-l">Cosmetic.</div>
+  <div class="mcell sev-l">Variation from preferred local templates.</div>
+  <div class="mcell sev-l">Differences in voice or note style from clinician baseline.</div>
+</div>
+
+<p>
+The unsettling truth in this matrix is the upper-right corner. Catastrophic failures that are hard to detect at the
+moment of sign-off — fabricated allergies, invented consent, negation flips — are individually rare per encounter
+and individually devastating when missed. Multiply rarity by encounter volume, and the cumulative exposure is the
+real risk surface. This is the part of the picture that any deployment plan has to take seriously.
+</p>
+
+</section>
+
+<!-- ============================================================== -->
+<!-- §9 GOVERNANCE -->
+<!-- ============================================================== -->
+<section id="governance">
+<h2>9. Governance and oversight</h2>
+
+<p>
+Governance is where most academic medical centers will lose ground if they are not deliberate. The technology will
+move; whether the institution moves with it on its own terms depends on what gets built in the next two quarters.
+The structure below is a compressed version of what enterprise AI governance teams build out at scale.
+</p>
+
+<h3>The committee</h3>
+<p>
+A cross-functional governance committee with a named chair, a clinical safety lead, an IT and security lead, a
+compliance lead, a GME representative, a UME representative, an equity and bias lead, and at least one patient or
+patient-advocate voice. Schools that operate across multiple affiliates need representation from each affiliate
+because clinical AI governance is not consolidated across health systems even when the trainees are.
+</p>
+
+<h3>Inventory</h3>
+<p>
+A current, dated inventory of every AI tool touching PHI: vendor, BAA status, version, deployment scope, model
+class, training data attestation, validation evidence on file. Update quarterly. The proposed HIPAA Security Rule
+update strongly implies that this kind of inventory will move from best practice to expected practice.<sup class="fn"><a href="#ref-2">2</a></sup>
+</p>
+
+<h3>Audit and traceability</h3>
+<p>
+Tamper-evident audit logs for AI interactions with PHI. The proposed HIPAA Security Rule update does not name AI
+specifically as a separate category, but its broader audit-log strengthening combined with FDA's continued emphasis
+on transparency for clinical decision support guidance points in the same direction.<sup class="fn"><a href="#ref-2">2</a></sup><sup class="fn"><a href="#ref-13">13</a></sup>
+The operational test is simple: pick any signed note from the last 90 days and ask whether your institution can
+reconstruct the context the AI saw and what it drafted before the clinician edited. If you cannot, you have work to do.
+</p>
+
+<h3>Vendor management</h3>
+<p>
+BAA terms that explicitly address AI: PHI handling, model training, data retention, subgroup performance evidence,
+notification obligations on model updates, and right to audit. Multi-affiliate schools should expect to read three
+different BAAs covering broadly the same trainees, which is its own governance puzzle.
+</p>
+
+<h3>Incident response</h3>
+<p>
+Defined incident severity classes. Named on-call clinical and technical responders. Explicit stop-ship authority —
+someone, named, who can pause the tool. The proposed Security Rule update tightens incident reporting timelines;
+72-hour and 60-day notification readiness is a reasonable planning baseline.<sup class="fn"><a href="#ref-18">18</a></sup>
+</p>
+
+<h3>Change control and versioning</h3>
+<p>
+Notification when the vendor pushes a model update. Re-validation requirements on update. A documented rollback
+procedure. None of this is theoretical; it is the difference between a quiet model swap and an unmonitored regression.
+</p>
+
+<h3>FDA posture in 2026</h3>
+<p>
+FDA updated its Clinical Decision Support guidance in January 2026 and applied enforcement discretion to
+single-recommendation CDS that meets the Cures Act criteria, while keeping transparency at the heart of the
+non-device test.<sup class="fn"><a href="#ref-13">13</a></sup>
+The practical implication for an academic medical center deploying Art's Diagnosis Checker is that explainability
+and clinician-independent-review remain the regulatory hinge, not the underlying model. If clinicians cannot see how
+the software reached its recommendation in a way that lets them independently verify it, FDA's recent posture treats
+that as a device-CDS signal.<sup class="fn"><a href="#ref-19">19</a></sup>
+</p>
+
+</section>
+
+<!-- ============================================================== -->
+<!-- §10 EDUCATION -->
+<!-- ============================================================== -->
+<section id="education">
+<h2>10. Medical education impact</h2>
+
+<p>
+The dimension most poorly handled in trade-press coverage of these tools is the dimension that matters most to a
+medical school: what happens to learning when AI drafts the artifacts we have used to assess learning. Five
+sub-dimensions are worth surfacing.
+</p>
+
+<h3>The note as an assessment artifact</h3>
+<p>
+Faculty use trainee notes to assess history-taking, clinical reasoning, and synthesis. When the note is drafted by AI
+and edited by the trainee, the assessment signal becomes "how well does the trainee edit AI drafts." This is a
+different competency. It is not without value, but it is not a substitute for the original. Programs need to be
+deliberate about which competency they are actually assessing.
+</p>
+
+<h3>Clinical reasoning and differential generation</h3>
+<p>
+A Diagnosis Checker that surfaces a ranked differential before the trainee has committed to one collapses the
+cognitive work of independent differential generation into a recognition task. The educational mitigation is
+structural rather than technical: the trainee should commit to a differential and a planned exam before opening
+the AI panel. This is the cleanest single intervention an attending can adopt during teaching.
+</p>
+
+<h3>Authorship, attestation, and academic integrity</h3>
+<p>
+Who is the author of an AI-drafted, trainee-edited, attending-signed note? Programs will need an explicit policy.
+Attestation language has to make the chain visible. Patient-facing transparency about AI use is increasingly
+expected. Billing rules for teaching physicians, which require the attending's personal involvement, do not
+necessarily reach a settled answer when the AI is the first hand on the keyboard. <span class="tag unknown">Unknown</span>
+how Medicare audit posture will evolve here; worth tracking.
+</p>
+
+<h3>Skill atrophy</h3>
+<p>
+Note-writing, history-taking, exam documentation, and bedside conversation patterns can degrade if AI is always
+present. The fix is structural. "AI off" intervals in early rotations and OSCE settings preserve the foundational
+skill. The Singapore qualitative study and the Stanford Shah et al. interview-based work both flag long-term
+"cognitive debt" as an early concern from clinicians themselves.<sup class="fn"><a href="#ref-9">9</a></sup><sup class="fn"><a href="#ref-15">15</a></sup>
+</p>
+
+<h3>Feedback loops</h3>
+<p>
+Draft-edit rates may end up feeding into trainee performance review. If they do, trainees will game them. If they do
+not, the system loses a learning signal. There is no clean answer here; programs need to make a deliberate choice
+and be transparent about it.
+</p>
+
+<h3>A four-stage scaffolding model</h3>
+<ol>
+  <li><strong>Stage 1 (M1–M2 / early M3).</strong> AI off for notes. Foundational documentation skill is built without scaffold.</li>
+  <li><strong>Stage 2 (M3–M4).</strong> AI on for drafting; trainee annotates every AI-drafted section before sign-off and submits brief reflections.</li>
+  <li><strong>Stage 3 (residency).</strong> Standard clinical workflow, with quarterly "AI off" days preserved for skill audit.</li>
+  <li><strong>Stage 4 (faculty).</strong> Required participation in evaluation; required familiarity with the failure-mode taxonomy in section 6.</li>
+</ol>
+
+</section>
+
+<!-- ============================================================== -->
+<!-- §11 VENDORS -->
+<!-- ============================================================== -->
+<section id="vendors">
+<h2>11. The vendor landscape in context</h2>
+
+<p>
+Epic's agents do not exist in a vacuum. Several categories of tools occupy adjacent but non-identical positions in
+the market, with different validation profiles.
+</p>
+
+<div class="tablewrap">
+<table>
+<thead>
+<tr><th>Category</th><th>Examples</th><th>What it does</th><th>Evidence posture</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td>Native in-EHR clinician copilot + ambient scribe + diagnosis support</td>
+  <td>Epic Art (Microsoft / Dragon Copilot partnership for ambient)</td>
+  <td>Drafts notes, suggests orders, queries Cosmos for similar cases, surfaces differentials.</td>
+  <td><span class="tag vendor">Vendor-claimed</span> at the level of agent-specific performance. Underlying Dragon technology has separate published literature.<sup class="fn"><a href="#ref-6">6</a></sup></td>
+</tr>
+<tr>
+  <td>Third-party ambient scribes</td>
+  <td>Abridge, Ambience Healthcare, Nabla, Suki, DeepScribe, Microsoft DAX Copilot</td>
+  <td>Captures encounter, drafts note, integrates with EHR.</td>
+  <td>Mixed. Several peer-reviewed evaluations now exist; the broader literature still flags omission and clinically significant hallucination as ongoing problems.<sup class="fn"><a href="#ref-10">10</a></sup><sup class="fn"><a href="#ref-11">11</a></sup><sup class="fn"><a href="#ref-20">20</a></sup></td>
+</tr>
+<tr>
+  <td>Native revenue-cycle copilot</td>
+  <td>Epic Penny</td>
+  <td>Coding suggestions, prior authorization, denial appeals.</td>
+  <td><span class="tag vendor">Vendor-claimed</span>. The "20% denial reduction at most active sites" figure is Epic-reported and not independently replicated.<sup class="fn"><a href="#ref-5">5</a></sup></td>
+</tr>
+<tr>
+  <td>Native patient-facing assistant</td>
+  <td>Epic Emmie</td>
+  <td>Scheduling, agenda-setting, results explanation.</td>
+  <td><span class="tag vendor">Vendor-claimed</span>. Independent validation of conversational accuracy in patient-facing contexts is sparse.</td>
+</tr>
+<tr>
+  <td>Specialty-tuned scribes</td>
+  <td>ModMed Scribe (dermatology, ophthalmology, orthopedics, ENT, GI, urology, plastics), Oracle Health AI (multiple specialties)</td>
+  <td>Specialty templates, vocabularies, coding logic.</td>
+  <td>Mostly <span class="tag vendor">Vendor-claimed</span>. Specialty-specific independent validation is still a small literature.</td>
+</tr>
+<tr>
+  <td>Prior auth and benefits AI</td>
+  <td>CoverMyMeds, Surescripts, Waystar AltitudeAI, Cohere Health (payer side)</td>
+  <td>Automates back-and-forth on coverage and authorization.</td>
+  <td>Some <span class="tag validated">Independently validated</span> elements (rules engines, e-prescribing automation); newer agentic capabilities are vendor-claimed.</td>
+</tr>
+<tr>
+  <td>Foundation medical event models</td>
+  <td>Epic Curiosity / CoMET; published efforts from Stanford, Mount Sinai, others</td>
+  <td>Predict patient trajectories from longitudinal data.</td>
+  <td>Some <span class="tag validated">Independently validated</span> medical-event prediction literature exists. Specific CoMET deployment claims are vendor-presented.<sup class="fn"><a href="#ref-1">1</a></sup></td>
+</tr>
+</tbody>
+</table>
+</div>
+
+</section>
+
+<!-- ============================================================== -->
+<!-- §12 PLAN -->
+<!-- ============================================================== -->
+<section id="plan">
+<h2>12. A 90-day action plan</h2>
+
+<p>
+This plan is for a clinical department or training program preparing to live with an agentic EHR rather than passively
+receive one. Numbers are illustrative; adjust to local capacity.
+</p>
+
+<h3>Days 1 to 30 — orient</h3>
+<ul>
+  <li>Convene the governance committee. Name the chair, the clinical safety lead, the IT and security lead, the compliance lead, the GME and UME representatives, and the equity and bias lead.</li>
+  <li>Build the AI tool inventory. Every tool touching PHI, every vendor, every BAA, every version.</li>
+  <li>Read the proposed HIPAA Security Rule update and the January 2026 FDA CDS guidance update together as a committee.<sup class="fn"><a href="#ref-2">2</a></sup><sup class="fn"><a href="#ref-13">13</a></sup></li>
+  <li>Pick a single narrow agent or feature for the first formal evaluation cycle (suggested: AI Charting in a single specialty).</li>
+</ul>
+
+<h3>Days 31 to 60 — evaluate</h3>
+<ul>
+  <li>Pre-register evaluation rubrics for the chosen tool. Use SPIRIT-AI or DECIDE-AI structure as a baseline.<sup class="fn"><a href="#ref-16">16</a></sup></li>
+  <li>Sample 200 encounters in the chosen specialty, stratified by language and complexity. Dual blinded review.</li>
+  <li>Stratify performance results by patient language, race/ethnicity, payer, age, encounter modality. Report subgroup gaps as findings, not footnotes.</li>
+  <li>Test traceability: pick five signed notes at random and require IT to reconstruct the retrieved context. If it cannot, that is the lead finding.</li>
+</ul>
+
+<h3>Days 61 to 90 — decide and document</h3>
+<ul>
+  <li>Set pre-registered acceptance and stop-ship thresholds. Publish them inside the institution.</li>
+  <li>Document the educational policy: scaffolding by trainee stage, attestation language, AI-off intervals, faculty development requirement.</li>
+  <li>Establish quarterly re-evaluation. Establish triggers for ad hoc re-evaluation (vendor model update, regulatory change, incident report).</li>
+  <li>Produce a one-page institutional brief that names what is known, what is vendor-claimed, what is independently validated, and what remains unknown. Share it widely. This document is your institutional posture.</li>
+</ul>
+
+</section>
+
+<!-- ============================================================== -->
+<!-- §13 UNRESOLVED -->
+<!-- ============================================================== -->
+<section id="unresolved">
+<h2>13. Unresolved questions to watch</h2>
+
+<p>
+Several questions in this space are open as of mid-2026 and worth tracking explicitly.
+</p>
+
+<ol>
+  <li><strong>The HIPAA Security Rule final rule.</strong> The NPRM was published in early 2025; OCR has signaled May 2026 as a target for finalization, though that timing has not been confirmed.<sup class="fn"><a href="#ref-18">18</a></sup> Whatever lands will shape audit log expectations directly.</li>
+  <li><strong>Independent validation of Art specifically.</strong> I have not found peer-reviewed validation of Art the agent (as opposed to the underlying Dragon Copilot technology) as of this writing. This is a fair thing to ask Epic for during procurement.</li>
+  <li><strong>Penny and the autonomous operational claim.</strong> Trade-press coverage describes a transition from copilot to autonomous agent. The operational reality of "autonomous" in revenue cycle is still mostly future-tense.<sup class="fn"><a href="#ref-21">21</a></sup></li>
+  <li><strong>Cross-agent context leakage.</strong> Whether revenue-cycle context can subtly shape clinical narrative is a question worth asking at the next vendor governance review.</li>
+  <li><strong>The Azure OpenAI dependency.</strong> Epic's reliance on Microsoft Azure for the underlying LLM compute is publicly described.<sup class="fn"><a href="#ref-6">6</a></sup> Single-vendor concentration risk, model versioning under Microsoft's control, and the supply-chain implications of that arrangement are worth understanding before they become a problem.</li>
+  <li><strong>Long-run educational impact.</strong> Whether trainees who grow up with AI scribes can document and reason at the same level as their predecessors when the AI is unavailable is currently <span class="tag unknown">Unknown</span>. This is the question that justifies the scaffolding model in section 10.</li>
+</ol>
+
+</section>
+
+<!-- ============================================================== -->
+<!-- §14 GLOSSARY -->
+<!-- ============================================================== -->
+<section id="glossary">
+<h2>14. Glossary</h2>
+
+<div class="tablewrap">
+<table>
+<thead><tr><th style="width:240px">Term</th><th>Definition</th></tr></thead>
+<tbody>
+<tr><td>Agent</td><td>A software component that perceives context, decides on actions, and executes them, often handing off to other agents.</td></tr>
+<tr><td>Ambient AI scribe</td><td>An AI tool that listens to a clinical encounter and drafts a note. Art's AI Charting is one example.</td></tr>
+<tr><td>ASR</td><td>Automatic speech recognition — converts audio to text.</td></tr>
+<tr><td>BAA</td><td>Business associate agreement — the contract that governs how a vendor handles PHI under HIPAA.</td></tr>
+<tr><td>Caboodle</td><td>Epic's enterprise data warehouse, optimized for dashboards and cross-source analytics.</td></tr>
+<tr><td>Chronicles</td><td>Epic's real-time operational database. Hierarchical, in-memory. The live EHR.</td></tr>
+<tr><td>Clarity</td><td>Epic's relational reporting database, built nightly from Chronicles. Where retrospective audits happen.</td></tr>
+<tr><td>CoMET</td><td>Epic's generative medical event model family, announced at UGM 2025.<sup class="fn"><a href="#ref-1">1</a></sup></td></tr>
+<tr><td>Cosmos</td><td>Epic's cooperative de-identified longitudinal dataset, used for training Curiosity / CoMET models and powering case retrieval.</td></tr>
+<tr><td>Curiosity</td><td>Epic's family of medical foundation models trained on Cosmos.</td></tr>
+<tr><td>Diarization</td><td>Separating audio into per-speaker streams. Failures here cause wrong-speaker errors.</td></tr>
+<tr><td>FHIR</td><td>Fast Healthcare Interoperability Resources — a standard for exchanging clinical data via APIs.</td></tr>
+<tr><td>Hallucination</td><td>Content that appears plausible but has no basis in the source. In clinical AI, the dominant safety concern.</td></tr>
+<tr><td>LLM</td><td>Large language model. The class of model behind ambient scribes and Diagnosis Checker.</td></tr>
+<tr><td>MCP</td><td>Model Context Protocol — a standard that lets LLMs talk to external tools and data sources through structured calls.</td></tr>
+<tr><td>Nebula</td><td>Epic's cloud execution layer, on Microsoft Azure.</td></tr>
+<tr><td>NPRM</td><td>Notice of proposed rulemaking. Federal agencies publish these to solicit comment before finalizing rules.</td></tr>
+<tr><td>SMART on FHIR</td><td>A security framework for healthcare APIs built on OAuth 2.0.</td></tr>
+</tbody>
+</table>
+</div>
+
+</section>
+
+<!-- ============================================================== -->
+<!-- §15 REFERENCES -->
+<!-- ============================================================== -->
+<section id="refs">
+<h2>15. Sources and methods</h2>
+
+<p>
+This guide cites primary sources where possible: peer-reviewed publications, the Federal Register, FDA guidance
+documents, and original Epic announcements via independent press coverage. Vendor-only claims are labeled. Access
+dates for online sources are May 2026. When a claim could not be independently verified, I labeled it
+<span class="tag vendor">Vendor-claimed</span> or <span class="tag unknown">Unknown</span> rather than presenting
+it as fact.
+</p>
+
+<ol class="refs">
+
+<li id="ref-1">
+Healthcare IT News. "Epic unveils AI agents, showcases new foundational models." UGM 2025 coverage of Art, Penny, Emmie, and the CoMET model family.
+<a href="https://www.healthcareitnews.com/news/epic-unveils-ai-agents-showcases-new-foundational-models">healthcareitnews.com</a>. Accessed May 2026.
+</li>
+
+<li id="ref-2">
+Federal Register. "HIPAA Security Rule To Strengthen the Cybersecurity of Electronic Protected Health Information." Notice of Proposed Rulemaking, January 6, 2025.
+<a href="https://www.federalregister.gov/documents/2025/01/06/2024-30983/hipaa-security-rule-to-strengthen-the-cybersecurity-of-electronic-protected-health-information">federalregister.gov</a>. Accessed May 2026.
+</li>
+
+<li id="ref-3">
+The HIPAA Journal. "New HIPAA Regulations in 2026" — ongoing tracker of the proposed Security Rule update, OCR enforcement posture, and finalization status.
+<a href="https://www.hipaajournal.com/new-hipaa-regulations/">hipaajournal.com</a>. Accessed May 2026.
+</li>
+
+<li id="ref-4">
+CNBC. "Epic UGM 2025: Epic touts new AI tools." Coverage of Faulkner's executive address introducing Art, Penny, and Emmie.
+<a href="https://www.cnbc.com/2025/08/20/epic-ugm-2025-epic-touts-new-ai-tools.html">cnbc.com</a>. August 20, 2025. Accessed May 2026.
+</li>
+
+<li id="ref-5">
+Fierce Healthcare. "HIMSS26: Epic expands AI roadmap, previews Factory to build and orchestrate AI agents." March 12, 2026 coverage of Diagnosis Checker, the Agent Factory preview, and the >20% denial reduction figure at the most active Penny sites.
+<a href="https://www.fiercehealthcare.com/ai-and-machine-learning/himss26-epic-expands-ai-roadmap-previews-factory-build-and-orchestrate-ai">fiercehealthcare.com</a>. Accessed May 2026.
+</li>
+
+<li id="ref-6">
+Surety Systems. "Epic UGM 2025: Key Highlights." Independent coverage of Epic's announced collaboration with Microsoft using Dragon Copilot technology for the Art AI charting tool.
+<a href="https://www.suretysystems.com/insights/epic-ugm-2025-highlights-and-insights-surety-systems/">suretysystems.com</a>. Accessed May 2026.
+</li>
+
+<li id="ref-7">
+Healthcare IT Today. "Epic Ambient AI Charting Released and More Updates on Epic's AI Solutions." Interview-format coverage of the AI Charting general-availability release in early 2026.
+<a href="https://www.healthcareittoday.com/2026/02/05/epic-ambient-ai-charting-released-and-more-updates-on-epics-ai-solutions/">healthcareittoday.com</a>. February 5, 2026. Accessed May 2026.
+</li>
+
+<li id="ref-8">
+Note on Agent Factory architecture: detailed component names ("Visual Builder UI", "Local Protocol Bindings", "Knowledge Base Standardizations", "Monitoring and Guardrail Core") appear in synthesis writeups that I could not independently verify in Epic's public materials. Independent confirmation of the platform's existence and low-code positioning comes from HIMSS 2026 coverage (Fierce Healthcare, ref. 5).
+</li>
+
+<li id="ref-9">
+"Clinician Experiences with Ambient AI Scribe Technology in Singapore: A Qualitative Study." medRxiv preprint, March 2026. Qualitative study with 28 clinicians at Alexandra Hospital, Singapore. Documents specific failure modes including a fabricated atorvastatin entry, misattribution of family-member symptoms, and multilingual / code-switching encounter challenges in Singapore's healthcare context.
+<a href="https://www.medrxiv.org/content/10.64898/2026.03.17.26348627v1">medrxiv.org</a>. Accessed May 2026.
+</li>
+
+<li id="ref-10">
+Razaghi A et al. "Transforming clinical documentation with ambient artificial intelligence (AI) scribes: a narrative review." Cardiovascular Diagnosis and Therapy, January 2026. Reports frequent documentation omissions and occasional clinically significant hallucinations; argues for specialty-specific validation.
+<a href="https://cdt.amegroups.org/article/view/148228/html">cdt.amegroups.org</a>. Accessed May 2026.
+</li>
+
+<li id="ref-11">
+"Beyond human ears: navigating the uncharted risks of AI scribes in clinical practice." npj Digital Medicine, September 2025. Reports modern ambient AI scribes with overall error rates near 1 to 3% but with distinct failure modes including hallucination, critical omission, misattribution, and contextual error.
+<a href="https://www.nature.com/articles/s41746-025-01895-6">nature.com</a>. Accessed May 2026.
+</li>
+
+<li id="ref-12">
+Williams CYK et al. "Evaluating large language models for drafting emergency department encounter summaries." Cross-sectional study of 100 UCSF ED visits using GPT-4 and GPT-3.5-turbo; 33% of GPT-4 summaries entirely error-free across inaccuracy, hallucination, and omission domains.
+<a href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12173386/">ncbi.nlm.nih.gov</a>. Accessed May 2026.
+</li>
+
+<li id="ref-13">
+FDA. "Clinical Decision Support Software" final guidance, January 2026 update. Covered by Arnold &amp; Porter, DLA Piper, Ropes &amp; Gray, and Nixon Law Group advisories.
+DLA Piper advisory:
+<a href="https://www.dlapiper.com/en-us/insights/publications/2026/01/fda-updates-its-clinical-decision-support-and-general-wellness-guidances-key-points">dlapiper.com</a>. Accessed May 2026.
+</li>
+
+<li id="ref-14">
+Cassidy B (US Senator). Letter to FDA Commissioner Califf raising automation bias as a CDS concern. Senate HELP Committee, April 2024.
+<a href="https://www.help.senate.gov/41724-letter-to-fda-on-clinical-decision-support">help.senate.gov</a>. Accessed May 2026.
+</li>
+
+<li id="ref-15">
+Shah A et al. (Stanford). Interviews with 22 physicians using ambient scribes at Stanford, guided by RE-AIM/PRISM. Identifies limited multilingual functionality and accuracy concerns as barriers. Cited in ref. 9.
+</li>
+
+<li id="ref-16">
+"AI for IMPACTS Framework for Evaluating the Long-Term Real-World Impacts of AI-Powered Clinician Tools." Systematic review covering SPIRIT-AI, CONSORT-AI, DECIDE-AI, TRIPOD-AI, STARD-AI, and related reporting standards.
+<a href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11840377/">ncbi.nlm.nih.gov</a>. Accessed May 2026.
+</li>
+
+<li id="ref-17">
+Johri S, Jeong J, Tran BA et al. "An evaluation framework for clinical use of large language models in patient interaction tasks" (CRAFT-MD). Nature Medicine, January 2025; 31(1):77-86.
+<a href="https://pubmed.ncbi.nlm.nih.gov/39747685/">pubmed.ncbi.nlm.nih.gov</a>. Accessed May 2026.
+</li>
+
+<li id="ref-18">
+The HIPAA Journal. "Final Rule Implementing HIPAA Security Rule Updates Edges Closer." March 2026 status update on OCR's target timeline.
+<a href="https://www.hipaajournal.com/final-rule-implementing-hipaa-security-rule-updates-edges-closer/">hipaajournal.com</a>. Accessed May 2026.
+</li>
+
+<li id="ref-19">
+MedEnvoy. "FDA Final Guidance: Clinical Decision Support Software." Industry analysis of the January 2026 CDS guidance update, including the transparency hinge for AI/ML CDS.
+<a href="https://medenvoyglobal.com/blog/fda-final-guidance-clinical-decision-support-software/">medenvoyglobal.com</a>. Accessed May 2026.
+</li>
+
+<li id="ref-20">
+Holmgren AJ, Fenton CL, Thombley R et al. "Ambient Artificial Intelligence Scribes and Physician Financial Productivity." JAMA Network Open, January 9, 2026; 9(1):e2553233. UCSF cohort study of nearly 1.2 million ambulatory encounters across 1,565 physicians (Jan 2023 to April 2025).
+<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC12789954/">pmc.ncbi.nlm.nih.gov</a>. DOI: 10.1001/jamanetworkopen.2025.53233. Accessed May 2026.
+</li>
+
+<li id="ref-21">
+Newsweek. "Epic UGM 2025: Live Updates From Verona, Wisconsin." Coverage of Penny's coding and appeal-letter capabilities and Faulkner's roadmap remarks.
+<a href="https://www.newsweek.com/epic-ugm-2025-live-updates-verona-wisconsin-2115581">newsweek.com</a>. August 19, 2025. Accessed May 2026.
+</li>
+
+</ol>
+
+<div class="callout">
+  <span class="label">Methods note</span>
+  <p style="margin:0">
+  This guide was prepared by reviewing public materials current through May 2026: peer-reviewed publications,
+  the Federal Register, FDA guidance documents, OCR communications, and Epic announcements via independent press
+  coverage. Where a synthesis composite or vendor narrative could not be independently verified, the affected claim
+  is labeled vendor-claimed or unknown rather than presented as fact. Reuse is welcome; please cite the
+  DataDrivenMed source link and version date.
+  </p>
+</div>
+
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="colophon">
+      <p style="margin:0 0 8px"><strong style="color:#fff">DataDrivenMed Field Guide v1.0</strong> · May 2026 · Ram Paragi, MD</p>
+      <p style="margin:0">A clinician-facing field guide to the agentic EHR. Reuse with attribution. Comments and corrections welcome via the DataDrivenMed contact channels.</p>
+    </div>
+    <div>
+      <p style="margin:0 0 8px"><a href="https://datadrivenmed.github.io">datadrivenmed.github.io</a></p>
+      <p style="margin:0 0 8px"><a href="https://swimed.substack.com">swimed.substack.com</a></p>
+      <p style="margin:0"><a href="https://www.linkedin.com/in/ramnarayan">linkedin.com/in/ramnarayan</a></p>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
